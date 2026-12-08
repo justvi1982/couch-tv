@@ -6,7 +6,7 @@
 // - Lyam's home (while he is the person selected): a morning space picture, a big Start button in the middle,
 //   only YouTube in the row and no Keep watching. Everyone else has the normal home.
 // - The tasks, the times, the days and the sport videos come from lyam/ochtend.json in the justvi1982/couch-tv
-//   repository (edit it on github.com, the TV reads it at start and every 30 minutes). Without it, or offline,
+//   repository (edit it on github.com, the TV reads it at start and every 5 minutes). Without it, or offline,
 //   the TV uses the last one it read, or DEFAULTS below.
 // Plain ES5: old TV WebViews run it too.
 (function () {
@@ -52,7 +52,15 @@
     var v = (+m[1]) * 60 + (+m[2]);
     return v >= 0 && v <= 24 * 60 ? v : dflt;
   }
-  function goodUrl(u) { return typeof u === "string" && /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(u) ? u : ""; }
+  // Any YouTube link (youtu.be/..., youtube.com/watch?v=..., /shorts/..., with ?si= or not) becomes the one form
+  // the YouTube TV app opens: https://www.youtube.com/watch?v=<id> (bridge/DEEPLINKS.md)
+  function goodUrl(u) {
+    if (typeof u !== "string") return "";
+    u = u.replace(/^\s+|\s+$/g, "");
+    var m = /^https?:\/\/(?:www\.|m\.)?youtu\.be\/([A-Za-z0-9_-]{6,20})/.exec(u) ||
+      /^https?:\/\/(?:www\.|m\.|music\.)?youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/|embed\/)([A-Za-z0-9_-]{6,20})/.exec(u);
+    return m ? "https://www.youtube.com/watch?v=" + m[1] : "";
+  }
 
   // ---- settings from lyam/ochtend.json (or the last copy, or DEFAULTS) ----
   function applyConfig(c) {
@@ -251,7 +259,10 @@
     setTimeout(function () { while (c.firstChild) c.removeChild(c.firstChild); }, 5500);
   }
   function openLink(url) {
-    try { if (window.tv && typeof window.tv.openUrl === "function") window.tv.openUrl(url); } catch (e) {}
+    var ok = false;
+    try { if (window.tv && typeof window.tv.openUrl === "function") ok = !!window.tv.openUrl(url); } catch (e) {}
+    // the link did not open (no app took it): at least open YouTube
+    if (!ok) { try { if (window.tv && typeof window.tv.launch === "function") window.tv.launch(LYAM_APPS[0]); } catch (e) {} }
   }
 
   // ---- Lyam's home: the picture, his clock and the big Start button, over the home's scenes ----
@@ -396,7 +407,7 @@
     style(HOME_CSS);
     loadConfig();
     fetchConfig();
-    setInterval(fetchConfig, 30 * 60 * 1000);
+    setInterval(fetchConfig, 5 * 60 * 1000);
     // first look: the home as Lyam's when he is the one selected (not counted as a switch to him)
     setTimeout(function () {
       lastWho = who();

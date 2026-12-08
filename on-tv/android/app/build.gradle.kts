@@ -10,8 +10,8 @@ android {
         applicationId = "dev.couchtv.ontv"
         minSdk = 23          // Android 6.0. Wireless debugging pairing needs Android 11+ on the TV.
         targetSdk = 34
-        versionCode = 1052   // fork: 1000 + upstream 49
-        versionName = "0.13.36.4"
+        versionCode = 1053   // fork: 1000 + upstream 49
+        versionName = "0.13.36.5"
     }
     buildFeatures { buildConfig = true }
     // Test builds: when COUCHTV_KEYSTORE names a keystore (a debug-style key, alias androiddebugkey,

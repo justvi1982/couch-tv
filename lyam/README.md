@@ -1,6 +1,6 @@
 # Lyam's ochtendroutine
 
-The TV reads **ochtend.json** in this folder when Couch TV starts and every 30 minutes. Change it here
+The TV reads **ochtend.json** in this folder when Couch TV starts and every 5 minutes. Change it here
 on github.com (the pencil at the top right of the file, then **Commit changes**); no new app is needed.
 
 - **start** / **einde**: from what time the cards open by themselves, and until when (24 hour clock).
