@@ -3918,6 +3918,8 @@
   setInterval(function () { var age = Date.now() - poolAt; if ((POOL === undefined && age > 6000) || age > 90000) refreshPool(); }, 3000);
   // the account's details (Your details in Couch TV Studio) for widgets that read them by widget id (the pool's parts)
   window.CouchAccountDetails = function () { return ACCOUNT && ACCOUNT.details ? ACCOUNT.details : null; };
+  // who is on the couch now, for own/ochtend.js (the morning screen opens for one person)
+  window.CouchWho = function () { var p = PEOPLE.filter(function (x) { return x.id === who; })[0]; return p ? { id: p.id, name: p.name, kid: !!p.kid } : null; };
 
   function refreshMusic() {
     if (SPOTIFY.enabled) {
