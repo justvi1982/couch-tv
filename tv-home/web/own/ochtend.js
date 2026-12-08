@@ -7,8 +7,10 @@
 
   // ===== Settings: change the tasks, their order and the times here =====
   var PERSON = "lyam";                 // the person's name or id in Couch TV's People (any case)
-  var FROM = 6 * 60, UNTIL = 10 * 60;  // minutes after midnight: 06:00 to 10:00
-  var DAYS = [1, 2, 3, 4, 5];          // 0 Sunday ... 6 Saturday: Monday to Friday
+  // TEST (0.13.36.2): any time, every day, to look at the cards. Mornings only again in the next release:
+  // FROM = 6 * 60, UNTIL = 10 * 60, DAYS = [1, 2, 3, 4, 5]
+  var FROM = 0, UNTIL = 24 * 60;       // minutes after midnight
+  var DAYS = [0, 1, 2, 3, 4, 5, 6];    // 0 Sunday ... 6 Saturday
   var TASKS = [
     ["☀️", "Opstaan"],
     ["🚽", "Naar de wc"],
