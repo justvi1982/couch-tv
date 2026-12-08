@@ -3,21 +3,20 @@
   "einde": "10:00",
   "dagen": ["ma", "di", "wo", "do", "vr"],
   "taken": [
-    { "plaatje": "☀️", "taak": "Opstaan" },
-    { "plaatje": "🚽", "taak": "Naar de wc" },
-    { "plaatje": "👕", "taak": "Aankleden" },
+    { "plaatje": "💊", "taak": "Medicijnen" },
+    { "plaatje": "🥣", "taak": "Ontbijten" },
     { "plaatje": "🤸", "taak": "7 minuten sporten", "video": {
-        "ma": "PLAK HIER DE YOUTUBE-LINK",
-        "di": "PLAK HIER DE YOUTUBE-LINK",
-        "wo": "PLAK HIER DE YOUTUBE-LINK",
-        "do": "PLAK HIER DE YOUTUBE-LINK",
+        "ma": "https://youtu.be/KwauKNqYhkc?si=pDn6cThUYeKQauY5",
+        "di": "https://youtu.be/KwauKNqYhkc?si=pDn6cThUYeKQauY5",
+        "wo": "https://youtu.be/KwauKNqYhkc?si=pDn6cThUYeKQauY5",
+        "do": "https://youtu.be/KwauKNqYhkc?si=pDn6cThUYeKQauY5",
         "vr": "PLAK HIER DE YOUTUBE-LINK"
     } },
-    { "plaatje": "🥣", "taak": "Ontbijten" },
-    { "plaatje": "🪥", "taak": "Tanden poetsen" },
     { "plaatje": "💇", "taak": "Haren kammen" },
+    { "plaatje": "💇", "taak": "Gezicht insmeren" },
+    { "plaatje": "📚", "taak": "Huiswerk" },
     { "plaatje": "🎒", "taak": "Tas pakken" },
-    { "plaatje": "👟", "taak": "Schoenen aan" },
-    { "plaatje": "🧥", "taak": "Jas aan" }
+    { "plaatje": "🧥", "taak": "Jas aan" },
+    { "plaatje": "👟", "taak": "Schoenen aan" }
   ]
 }
