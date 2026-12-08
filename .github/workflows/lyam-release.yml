@@ -69,3 +69,4 @@ jobs:
           gh release create "$TAG" --title "Lyam $V" --latest \
             --notes "Couch TV with Lyam's morning screen. Built from ${GITHUB_SHA}." \
             dist/couch-tv-home.apk dist/couch-tv-ontv.apk
+# Run: 2026-12-08T20:33:24Z
