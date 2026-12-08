@@ -1,0 +1,23 @@
+{
+  "start": "07:30",
+  "einde": "10:00",
+  "dagen": ["ma", "di", "wo", "do", "vr"],
+  "taken": [
+    { "plaatje": "☀️", "taak": "Opstaan" },
+    { "plaatje": "🚽", "taak": "Naar de wc" },
+    { "plaatje": "👕", "taak": "Aankleden" },
+    { "plaatje": "🤸", "taak": "7 minuten sporten", "video": {
+        "ma": "PLAK HIER DE YOUTUBE-LINK",
+        "di": "PLAK HIER DE YOUTUBE-LINK",
+        "wo": "PLAK HIER DE YOUTUBE-LINK",
+        "do": "PLAK HIER DE YOUTUBE-LINK",
+        "vr": "PLAK HIER DE YOUTUBE-LINK"
+    } },
+    { "plaatje": "🥣", "taak": "Ontbijten" },
+    { "plaatje": "🪥", "taak": "Tanden poetsen" },
+    { "plaatje": "💇", "taak": "Haren kammen" },
+    { "plaatje": "🎒", "taak": "Tas pakken" },
+    { "plaatje": "👟", "taak": "Schoenen aan" },
+    { "plaatje": "🧥", "taak": "Jas aan" }
+  ]
+}

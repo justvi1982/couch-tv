@@ -3920,6 +3920,21 @@
   window.CouchAccountDetails = function () { return ACCOUNT && ACCOUNT.details ? ACCOUNT.details : null; };
   // who is on the couch now, for own/ochtend.js (the morning screen opens for one person)
   window.CouchRenderQuick = function () { try { renderQuick(); } catch (e) {} };
+  // own/ochtend.js: where the remote is on the home, and picking a person by name (the 07:30 start picks Lyam)
+  window.CouchZone = function () { return zone; };
+  window.CouchPickWho = function (name) {
+    var key = String(name || "").toLowerCase();
+    var p = PEOPLE.filter(function (x) { return String(x.name || "").toLowerCase() === key || String(x.id || "").toLowerCase() === key; })[0];
+    if (!p) return false;
+    try { pickWho(p.id); } catch (e) { return false; }
+    return true;
+  };
+  // own/ochtend.js: the row and Keep watching again, after Lyam is selected or someone else is
+  window.CouchRenderHome = function () {
+    try { renderGrid(); } catch (e) {}
+    try { renderShelf(); } catch (e) {}
+    try { if (zone === "shelf" && !shelfReach()) { zone = "grid"; g = 0; } } catch (e) {}
+  };
   window.CouchWho = function () { var p = PEOPLE.filter(function (x) { return x.id === who; })[0]; return p ? { id: p.id, name: p.name, kid: !!p.kid } : null; };
 
   function refreshMusic() {
@@ -4265,7 +4280,7 @@
   function hasQuick() { return quickVisible().length > 0 && !designHides("quick"); }
   // a part a design hides is out of the remote's way too: focus never lands on something you cannot see
   function designHides(part) { return typeof CouchDesign !== "undefined" && CouchDesign.on() && CouchDesign.hides(part); }
-  function shelfReach() { return shelfEls.length > 0 && !designHides("keep_watching"); }
+  function shelfReach() { return shelfEls.length > 0 && !designHides("keep_watching") && !document.documentElement.classList.contains("lyam-home"); }
   function picLabel() {
     if (picBusy) return t("switching");
     var names = picModes || (TVCFG.picture_modes || []).map(function (n) { return { id: null, name: n }; });
@@ -5273,7 +5288,15 @@
     return list;
   }
 
+  // own/ochtend.js: while Lyam is selected his row has only his apps (YouTube); nothing else, not even More apps
   function gridList() {
+    var all = gridListAll(), only = null;
+    try { only = window.CouchOchtend && window.CouchOchtend.apps ? window.CouchOchtend.apps() : null; } catch (e) {}
+    if (!only || expanded) return all;
+    var mine = shownApps().filter(function (a) { return only.indexOf(a.package) >= 0; });
+    return mine.length ? mine : all;
+  }
+  function gridListAll() {
     if (NIGHT) return dockList();
     var apps = shownApps().filter(function (a) { return a.package !== SETTINGS_PKG; });
     var list = apps.filter(function (a) { return !tucked(a); });

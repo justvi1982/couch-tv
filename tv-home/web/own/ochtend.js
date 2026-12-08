@@ -1,42 +1,119 @@
-// Ochtendroutine: Lyam's morning screen. One big picture card at a time over the home; OK on the remote
-// ticks the task off and shows the next one. It opens by itself on weekday mornings when Lyam is the
-// person on the couch (People switch), and again whenever someone switches to Lyam in the morning.
-// The Ochtend quick button (app.js, only while Lyam is selected) starts it by hand at any time.
-// Back closes it for today and the normal home is underneath. Plain ES5: old TV WebViews run it too.
+// Ochtendroutine: Lyam's morning screen and Lyam's own home.
+// - The cards: one big picture card at a time over the home; OK ticks the task off and shows the next one.
+//   On the sport card, OK opens that day's video in YouTube and ticks it off.
+// - It starts by itself at the start time on the chosen days (07:30, Monday to Friday): it picks Lyam at the
+//   top (once that morning) and opens the cards. Back closes them for today; the big button starts them again.
+// - Lyam's home (while he is the person selected): a morning space picture, a big Start button in the middle,
+//   only YouTube in the row and no Keep watching. Everyone else has the normal home.
+// - The tasks, the times, the days and the sport videos come from lyam/ochtend.json in the justvi1982/couch-tv
+//   repository (edit it on github.com, the TV reads it at start and every 30 minutes). Without it, or offline,
+//   the TV uses the last one it read, or DEFAULTS below.
+// Plain ES5: old TV WebViews run it too.
 (function () {
   "use strict";
 
-  // ===== Settings: change the tasks, their order and the times here =====
-  var PERSON = "lyam";                 // the person's name or id in Couch TV's People (any case)
-  var FROM = 6 * 60, UNTIL = 10 * 60;  // opens by itself: minutes after midnight, 06:00 to 10:00
-  var DAYS = [1, 2, 3, 4, 5];          // 0 Sunday ... 6 Saturday: Monday to Friday
-  // Any other time: the Ochtend button at the top of the home (shown while Lyam is selected) starts it.
-  var TASKS = [
-    ["☀️", "Opstaan"],
-    ["🚽", "Naar de wc"],
-    ["👕", "Aankleden"],
-    ["🥣", "Ontbijten"],
-    ["🪥", "Tanden poetsen"],
-    ["💇", "Haren kammen"],
-    ["🎒", "Tas pakken"],
-    ["👟", "Schoenen aan"],
-    ["🧥", "Jas aan"]
-  ];
-  // ======================================================================
+  var PERSON = "lyam";   // the person's name (or id) in Couch TV's People, any case
+  var CONFIG_URL = "https://raw.githubusercontent.com/justvi1982/couch-tv/main/lyam/ochtend.json";
+  // Lyam's home: only these apps in his row (package names on the TV)
+  var LYAM_APPS = ["com.google.android.youtube.tv", "com.google.android.youtube.tvkids"];
+  var DEFAULTS = {
+    start: "07:30", einde: "10:00", dagen: ["ma", "di", "wo", "do", "vr"],
+    taken: [
+      { plaatje: "☀️", taak: "Opstaan" },
+      { plaatje: "🚽", taak: "Naar de wc" },
+      { plaatje: "👕", taak: "Aankleden" },
+      { plaatje: "🤸", taak: "7 minuten sporten", video: "" },
+      { plaatje: "🥣", taak: "Ontbijten" },
+      { plaatje: "🪥", taak: "Tanden poetsen" },
+      { plaatje: "💇", taak: "Haren kammen" },
+      { plaatje: "🎒", taak: "Tas pakken" },
+      { plaatje: "👟", taak: "Schoenen aan" },
+      { plaatje: "🧥", taak: "Jas aan" }
+    ]
+  };
 
+  var DAYNAMES = { zo: 0, ma: 1, di: 2, wo: 3, do: 4, vr: 5, za: 6 };
   var COLORS = ["#ff6b4a", "#ffc233", "#3ccf7a", "#4da3ff", "#b58cff", "#ff7ab8", "#2ec4c4", "#ff9f43"];
   var NEXT = { 13: 1, 23: 1, 66: 1, 32: 1, 39: 1, 40: 1, 34: 1, 176: 1, 179: 1, 415: 1 };
   var PREV = { 37: 1, 38: 1, 33: 1, 177: 1, 412: 1 };
+  var OK = { 13: 1, 23: 1, 66: 1, 32: 1 };
   var CLOSE = { 8: 1, 27: 1, 10009: 1, 461: 1 };
-  var KEY = "ochtend.state";
-  var n = TASKS.length, i = 0, isOpen = false, root = null, last = 0, lastWho = null, doneTimer = null, backWrapped = false;
+  var KEY = "ochtend.state", CFG_KEY = "ochtend.config";
+
+  var TASKS = [], FROM = 450, UNTIL = 600, DAYS = [1, 2, 3, 4, 5];
+  var n = 0, i = 0, isOpen = false, root = null, last = 0, lastWho = null, doneTimer = null, backWrapped = false;
+  var bg = null, btnFocus = true;
 
   function pad(x) { return (x < 10 ? "0" : "") + x; }
   function today() { var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function minutes(t, dflt) {
+    var m = /^(\d{1,2})[:.](\d{2})$/.exec(String(t || "").replace(/\s/g, ""));
+    if (!m) return dflt;
+    var v = (+m[1]) * 60 + (+m[2]);
+    return v >= 0 && v <= 24 * 60 ? v : dflt;
+  }
+  function goodUrl(u) { return typeof u === "string" && /^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(u) ? u : ""; }
+
+  // ---- settings from lyam/ochtend.json (or the last copy, or DEFAULTS) ----
+  function applyConfig(c) {
+    if (!c || !Array.isArray(c.taken)) return false;
+    var list = [];
+    c.taken.forEach(function (t) {
+      if (!t || typeof t.taak !== "string" || !t.taak.replace(/\s/g, "")) return;
+      var video = null;
+      if (typeof t.video === "string") video = goodUrl(t.video) ? { all: goodUrl(t.video) } : { none: true };
+      else if (t.video && typeof t.video === "object") {
+        video = {};
+        for (var k in t.video) if (t.video.hasOwnProperty(k) && DAYNAMES.hasOwnProperty(k) && goodUrl(t.video[k])) video[DAYNAMES[k]] = goodUrl(t.video[k]);
+      }
+      list.push([String(t.plaatje || "⭐").slice(0, 8), t.taak.slice(0, 60), video]);
+    });
+    if (!list.length) return false;
+    TASKS = list;
+    n = TASKS.length;
+    FROM = minutes(c.start, 450);
+    UNTIL = minutes(c.einde, 600);
+    if (Array.isArray(c.dagen)) {
+      var d = c.dagen.map(function (x) { return DAYNAMES[String(x).toLowerCase().slice(0, 2)]; }).filter(function (x) { return x != null; });
+      DAYS = d;
+    }
+    if (i > n) i = n;
+    return true;
+  }
+  function videoFor(t) {
+    var v = t[2];
+    if (!v) return "";
+    return v.all || v[new Date().getDay()] || "";
+  }
+  function fetchConfig() {
+    try {
+      var x = new XMLHttpRequest();
+      x.open("GET", CONFIG_URL + "?t=" + new Date().getTime(), true);
+      x.timeout = 15000;
+      x.onload = function () {
+        if (x.status !== 200) return;
+        var c = null;
+        try { c = JSON.parse(x.responseText); } catch (e) { return; }
+        if (applyConfig(c)) {
+          try { localStorage.setItem(CFG_KEY, x.responseText); } catch (e) {}
+          if (isOpen) render(false);
+          if (bg) lyamBackground(isHim(who()));
+        }
+      };
+      x.send();
+    } catch (e) {}
+  }
+  function loadConfig() {
+    var c = null;
+    try { c = JSON.parse(localStorage.getItem(CFG_KEY)); } catch (e) {}
+    if (!applyConfig(c)) applyConfig(DEFAULTS);
+  }
+
+  // ---- today's progress ----
   function load() {
     var s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    if (!s || s.date !== today()) s = { date: today(), i: 0, closed: false };
+    if (!s || s.date !== today()) s = { date: today(), i: 0, closed: false, auto: false };
     s.i = Math.max(0, Math.min(n, s.i | 0));
     return s;
   }
@@ -87,16 +164,36 @@
     "#ochtend .o-confetti i{position:absolute;top:-4vh;width:1.4vmin;height:2.2vmin;border-radius:.4vmin;-webkit-animation:ofall linear forwards;animation:ofall linear forwards}" +
     "@-webkit-keyframes ofall{to{-webkit-transform:translateY(110vh) rotate(720deg)}}@keyframes ofall{to{transform:translateY(110vh) rotate(720deg)}}";
 
+  // Lyam's home: no Keep watching; the big Start button; while it has the remote, the row's own focus glow is off
+  var HOME_CSS =
+    "html.lyam-home #shelf-section{display:none!important}" +
+    "#lyam-bg{position:fixed;left:0;top:0;right:0;bottom:0;background:#7fc4f5 url(own/lyam-morning.jpg) center/cover no-repeat}" +
+    "#lyam-bg .l-clock{position:absolute;left:0;right:0;top:15vh;text-align:center;color:#fff;font-weight:700;font-size:20vh;line-height:1;" +
+    "letter-spacing:-.02em;text-shadow:0 .5vh 1.8vh rgba(30,60,120,.45);font-family:'Google Sans',Roboto,sans-serif}" +
+    "#lyam-bg .l-start{position:absolute;left:50%;top:50vh;-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);" +
+    "white-space:nowrap;padding:3.2vh 6vh;border-radius:99px;font-family:'Google Sans',Roboto,sans-serif;font-weight:700;font-size:6vh;" +
+    "color:#1b1530;background:linear-gradient(180deg,#ffe066,#ffb52e);box-shadow:0 1vh 0 rgba(150,70,0,.35),0 2vh 5vh rgba(0,0,0,.25);" +
+    "-webkit-transition:-webkit-transform .2s,box-shadow .2s;transition:transform .2s,box-shadow .2s}" +
+    "#lyam-bg .l-start.on{-webkit-transform:translate(-50%,-50%) scale(1.08);transform:translate(-50%,-50%) scale(1.08);" +
+    "box-shadow:0 0 0 .8vh #fff,0 1vh 0 rgba(150,70,0,.35),0 2vh 6vh rgba(0,0,0,.35)}" +
+    "#lyam-bg .l-sub{position:absolute;left:0;right:0;top:61vh;text-align:center;color:#fff;font-family:'Google Sans',Roboto,sans-serif;" +
+    "font-weight:500;font-size:3vh;text-shadow:0 .3vh 1vh rgba(30,60,120,.5)}" +
+    "html.lyam-btn .tile.focus .face,html.lyam-btn #grid .focus,html.lyam-btn .dock .focus{box-shadow:none!important;-webkit-transform:none!important;transform:none!important;outline:none!important}" +
+    "html.lyam-btn .tile.focus .face::after{opacity:0!important}";
+
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
     if (text != null) e.appendChild(document.createTextNode(text));
     return e;
   }
-  function build() {
+  function style(text) {
     var st = document.createElement("style");
-    st.appendChild(document.createTextNode(CSS));
+    st.appendChild(document.createTextNode(text));
     document.head.appendChild(st);
+  }
+  function build() {
+    style(CSS);
     root = el("div");
     root.id = "ochtend";
     root.style.display = "none";
@@ -111,7 +208,8 @@
     document.body.appendChild(root);
   }
   function q(c) { return root.querySelector("." + c); }
-  function clock() { if (root) { var d = new Date(); q("o-clock").textContent = pad(d.getHours()) + ":" + pad(d.getMinutes()); } }
+  function hhmm() { var d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function clock() { if (root) q("o-clock").textContent = hhmm(); }
 
   function render(anim) {
     var done = i >= n, col = done ? "#3ccf7a" : COLORS[i % COLORS.length], k;
@@ -138,7 +236,7 @@
     if (done) nx.appendChild(document.createTextNode("Tijd om te gaan 👋"));
     else if (i + 1 < n) { nx.appendChild(document.createTextNode("Daarna: ")); nx.appendChild(el("b", "", TASKS[i + 1][0] + " " + TASKS[i + 1][1])); }
     else nx.appendChild(document.createTextNode("Dit is de laatste!"));
-    q("o-hint").textContent = done ? "OK: naar het beginscherm" : "Klaar? Druk op OK";
+    q("o-hint").textContent = done ? "OK: naar het beginscherm" : videoFor(TASKS[i]) ? "OK: start de video ▶" : "Klaar? Druk op OK";
     clock();
   }
   function confetti() {
@@ -152,9 +250,45 @@
     }
     setTimeout(function () { while (c.firstChild) c.removeChild(c.firstChild); }, 5500);
   }
+  function openLink(url) {
+    try { if (window.tv && typeof window.tv.openUrl === "function") window.tv.openUrl(url); } catch (e) {}
+  }
+
+  // ---- Lyam's home: the picture, his clock and the big Start button, over the home's scenes ----
+  function lyamBackground(on) {
+    if (on && !bg) {
+      bg = el("div");
+      bg.id = "lyam-bg";
+      bg.setAttribute("aria-hidden", "true");
+      bg.clock = el("div", "l-clock");
+      bg.btn = el("div", "l-start");
+      bg.sub = el("div", "l-sub");
+      bg.appendChild(bg.clock); bg.appendChild(bg.btn); bg.appendChild(bg.sub);
+      var sc = document.getElementById("scenes");
+      if (sc && sc.parentNode) sc.parentNode.insertBefore(bg, sc.nextSibling); else document.body.insertBefore(bg, document.body.firstChild);
+    }
+    if (!bg) return;
+    bg.style.display = on ? "" : "none";
+    document.documentElement.classList.toggle("lyam-btn", on && btnFocus && !isOpen);
+    if (!on) return;
+    // the scenes' glass clock sits under this picture: a plain clock instead, only in the look that has one
+    var sc2 = document.getElementById("scenes");
+    bg.clock.style.display = sc2 && window.getComputedStyle(sc2).display !== "none" ? "" : "none";
+    bg.clock.textContent = hhmm();
+    var s = load();
+    bg.btn.textContent = s.i >= n ? "🚀 Nog een keer" : s.i > 0 ? "🚀 Verder met de ochtend" : "🚀 Start ochtendroutine";
+    bg.btn.className = "l-start" + (btnFocus ? " on" : "");
+    bg.sub.textContent = s.i >= n ? "Alles gedaan vandaag! 🏆" : s.i > 0 ? "Nog " + (n - s.i) + " van " + n + " taken" : n + " taken";
+  }
+  function setBtnFocus(on) { btnFocus = on; lyamBackground(isHim(who())); }
+  function lyamHome(on) {
+    document.documentElement.classList.toggle("lyam-home", on);
+    if (on) btnFocus = true;
+    if (window.CouchRenderHome) window.CouchRenderHome();
+  }
 
   function wrapBack() {
-    // The TV app sends the remote's Back to the page as tv.back(); while the card is up, Back closes it.
+    // The TV app sends the remote's Back to the page as tv.back(); while the cards are up, Back closes them.
     if (backWrapped || !window.tv || typeof window.tv.back !== "function") return;
     var orig = window.tv.back;
     window.tv.back = function () { if (isOpen) { close(); return; } return orig.apply(this, arguments); };
@@ -166,6 +300,7 @@
     i = load().i;
     isOpen = true;
     root.style.display = "";
+    document.documentElement.classList.remove("lyam-btn");
     render(true);
   }
   function close() {
@@ -173,12 +308,15 @@
     if (doneTimer) { clearTimeout(doneTimer); doneTimer = null; }
     save({ closed: true, i: i });
     if (root) root.style.display = "none";
+    btnFocus = true;
+    lyamBackground(isHim(who()));
   }
   function go(d) {
     var now = new Date().getTime();
     if (now - last < 450) return;
     last = now;
     if (i >= n && d > 0) { close(); return; }
+    if (d > 0 && videoFor(TASKS[i])) openLink(videoFor(TASKS[i]));
     var ni = Math.max(0, Math.min(n, i + d));
     if (ni === i) return;
     i = ni;
@@ -186,16 +324,40 @@
     render(true);
     if (i === n) { confetti(); doneTimer = setTimeout(close, 10000); }
   }
+  // the big button and the quick button: reopen where he was, or from the first task if all were done
+  function startByHand() {
+    if (load().i >= n) save({ i: 0 });
+    save({ closed: false });
+    open();
+  }
 
-  // Before app.js's own key handling (this file loads first): while the card is up, it takes every key.
+  // Before app.js's own key handling (this file loads first): the cards take every key while they are up;
+  // on Lyam's home the big button has the remote until Down moves it to the row (Up from the row comes back).
   window.addEventListener("keydown", function (e) {
-    if (!isOpen) return;
     var c = e.keyCode || e.which;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    if (NEXT[c]) go(1);
-    else if (PREV[c]) go(-1);
-    else if (CLOSE[c] || e.key === "Escape" || e.key === "GoBack" || e.key === "BrowserBack") close();
+    if (isOpen) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (NEXT[c]) go(1);
+      else if (PREV[c]) go(-1);
+      else if (CLOSE[c] || e.key === "Escape" || e.key === "GoBack" || e.key === "BrowserBack") close();
+      return;
+    }
+    if (!bg || bg.style.display === "none") return;
+    if (btnFocus) {
+      if (OK[c]) { e.preventDefault(); e.stopImmediatePropagation(); startByHand(); }
+      else if (c === 40) { e.preventDefault(); e.stopImmediatePropagation(); setBtnFocus(false); }
+      else if (c === 38) setBtnFocus(false);   // Up goes on to the home (the people switch, the buttons)
+      else if (c === 37 || c === 39) { e.preventDefault(); e.stopImmediatePropagation(); }
+    } else if (c === 38) {
+      var z = "";
+      try { z = window.CouchZone ? window.CouchZone() : ""; } catch (x) {}
+      if (z === "grid") { e.preventDefault(); e.stopImmediatePropagation(); setBtnFocus(true); }
+    } else if (c === 40) {
+      var z2 = "";
+      try { z2 = window.CouchZone ? window.CouchZone() : ""; } catch (x) {}
+      if (z2 === "people" || z2 === "quick") { e.preventDefault(); e.stopImmediatePropagation(); setBtnFocus(true); }
+    }
   }, true);
   window.addEventListener("keyup", function (e) { if (isOpen) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 
@@ -203,25 +365,47 @@
     clock();
     var w = who(), switched = w !== lastWho;
     lastWho = w;
-    if (switched && window.CouchRenderQuick) window.CouchRenderQuick();
-    if (isOpen) { if (!isHim(w)) close(); return; }
-    if (!isHim(w) || !morning()) return;
     var s = load();
+    // the start time on a chosen day: pick Lyam at the top, once that morning, and open his cards
+    if (!isHim(w) && morning() && !s.auto && !s.closed && s.i < n) {
+      save({ auto: true });
+      var picked = false;
+      try { picked = window.CouchPickWho ? window.CouchPickWho(PERSON) : false; } catch (e) {}
+      if (picked) { w = who(); switched = true; lastWho = w; }
+    }
+    var him = isHim(w);
+    if (switched) lyamHome(him);
+    lyamBackground(him);
+    if (isOpen) { if (!him) close(); return; }
+    if (!him || !morning()) return;
+    s = load();
     if (s.i >= n) return;                      // done for today
-    if (s.closed && !switched) return;         // closed with Back: switching to Lyam again opens it
+    if (s.closed && !switched) return;         // closed with Back: the big button, or picking Lyam again, opens it
     if (switched) save({ closed: false });
+    save({ auto: true });
     open();
   }
 
-  // By hand (the Ochtend button): reopen where he was, or from the first task if all were done.
-  function startByHand() {
-    if (load().i >= n) save({ i: 0 });
-    save({ closed: false });
-    open();
-  }
-  window.CouchOchtend = { open: open, close: close, check: check, start: startByHand, button: function () { return isHim(who()); } };
+  window.CouchOchtend = {
+    open: open, close: close, check: check, start: startByHand,
+    button: function () { return false; },     // the big button on his home replaces the small Ochtend button
+    apps: function () { return isHim(who()) ? LYAM_APPS : null; }
+  };
 
-  function boot() { setTimeout(function () { lastWho = who(); check(); setInterval(check, 2000); }, 2500); }
+  function boot() {
+    style(HOME_CSS);
+    loadConfig();
+    fetchConfig();
+    setInterval(fetchConfig, 30 * 60 * 1000);
+    // first look: the home as Lyam's when he is the one selected (not counted as a switch to him)
+    setTimeout(function () {
+      lastWho = who();
+      lyamHome(isHim(lastWho));
+      lyamBackground(isHim(lastWho));
+      check();
+      setInterval(check, 2000);
+    }, 2500);
+  }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();
