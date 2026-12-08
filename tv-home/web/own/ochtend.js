@@ -1,16 +1,16 @@
 // Ochtendroutine: Lyam's morning screen. One big picture card at a time over the home; OK on the remote
 // ticks the task off and shows the next one. It opens by itself on weekday mornings when Lyam is the
 // person on the couch (People switch), and again whenever someone switches to Lyam in the morning.
+// The Ochtend quick button (app.js, only while Lyam is selected) starts it by hand at any time.
 // Back closes it for today and the normal home is underneath. Plain ES5: old TV WebViews run it too.
 (function () {
   "use strict";
 
   // ===== Settings: change the tasks, their order and the times here =====
   var PERSON = "lyam";                 // the person's name or id in Couch TV's People (any case)
-  // TEST (0.13.36.2): any time, every day, to look at the cards. Mornings only again in the next release:
-  // FROM = 6 * 60, UNTIL = 10 * 60, DAYS = [1, 2, 3, 4, 5]
-  var FROM = 0, UNTIL = 24 * 60;       // minutes after midnight
-  var DAYS = [0, 1, 2, 3, 4, 5, 6];    // 0 Sunday ... 6 Saturday
+  var FROM = 6 * 60, UNTIL = 10 * 60;  // opens by itself: minutes after midnight, 06:00 to 10:00
+  var DAYS = [1, 2, 3, 4, 5];          // 0 Sunday ... 6 Saturday: Monday to Friday
+  // Any other time: the Ochtend button at the top of the home (shown while Lyam is selected) starts it.
   var TASKS = [
     ["☀️", "Opstaan"],
     ["🚽", "Naar de wc"],
@@ -203,6 +203,7 @@
     clock();
     var w = who(), switched = w !== lastWho;
     lastWho = w;
+    if (switched && window.CouchRenderQuick) window.CouchRenderQuick();
     if (isOpen) { if (!isHim(w)) close(); return; }
     if (!isHim(w) || !morning()) return;
     var s = load();
@@ -212,10 +213,15 @@
     open();
   }
 
-  // For checking by hand from the computer: CouchOchtend.open()
-  window.CouchOchtend = { open: open, close: close, check: check };
+  // By hand (the Ochtend button): reopen where he was, or from the first task if all were done.
+  function startByHand() {
+    if (load().i >= n) save({ i: 0 });
+    save({ closed: false });
+    open();
+  }
+  window.CouchOchtend = { open: open, close: close, check: check, start: startByHand, button: function () { return isHim(who()); } };
 
-  function start() { setTimeout(function () { lastWho = who(); check(); setInterval(check, 2000); }, 2500); }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-  else start();
+  function boot() { setTimeout(function () { lastWho = who(); check(); setInterval(check, 2000); }, 2500); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
 })();

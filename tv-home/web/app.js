@@ -3919,6 +3919,7 @@
   // the account's details (Your details in Couch TV Studio) for widgets that read them by widget id (the pool's parts)
   window.CouchAccountDetails = function () { return ACCOUNT && ACCOUNT.details ? ACCOUNT.details : null; };
   // who is on the couch now, for own/ochtend.js (the morning screen opens for one person)
+  window.CouchRenderQuick = function () { try { renderQuick(); } catch (e) {} };
   window.CouchWho = function () { var p = PEOPLE.filter(function (x) { return x.id === who; })[0]; return p ? { id: p.id, name: p.name, kid: !!p.kid } : null; };
 
   function refreshMusic() {
@@ -4238,7 +4239,12 @@
   document.addEventListener("webOSRelaunch", devResume);
   // the home's own quick buttons this TV can do; quickCan: one button this TV can do (the Quick buttons
   // widget leaves out the rest)
-  function quickVisible() { return QUICK.filter(quickCan); }
+  function quickVisible() {
+    var v = QUICK.filter(quickCan);
+    // own/ochtend.js: a Morning button while Lyam is the person on the couch, to start his cards by hand
+    try { if (window.CouchOchtend && window.CouchOchtend.button()) v = v.concat(["ochtend"]); } catch (e) {}
+    return v;
+  }
   function quickCan(q) {
     {
       if (q === "sleep") return !OFFLINE || nativeSleep();
@@ -4311,6 +4317,9 @@
         el.innerHTML = ICONS[q] + "<span>" + esc(t(q)) + "</span>";
       } else if (q === "tvsettings") {
         el.innerHTML = ICONS.gear + "<span>" + esc(t("gear_tv")) + "</span>";
+      } else if (q === "ochtend") {
+        el.innerHTML = '<b class="qmin" style="font-weight:400">\u2600\uFE0F</b><span>Ochtend</span>';
+        el.setAttribute("aria-label", "Ochtend");
       } else if (q === "reminder") {
         el.innerHTML = ICONS.reminder + "<span>" + esc(t("quick_reminder")) + "</span>";
         el.setAttribute("aria-label", t("quick_reminder"));
@@ -4638,6 +4647,7 @@
     else if (q === "bluetooth" || q === "network") openSettingsScreen(q);
     else if (q === "tvsettings") openTvSettings();
     else if (q === "reminder") openReminders();
+    else if (q === "ochtend" && window.CouchOchtend) window.CouchOchtend.start();
   }
 
   // ---------------- reminders (reminders.js): said into the remote's mic, kept on this TV ----------------
